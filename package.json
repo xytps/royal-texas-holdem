@@ -1,0 +1,12 @@
+{
+  "name": "royal-texas-holdem",
+  "version": "1.0.0",
+  "description": "Texas Hold'em Poker web app with CPU & auto-matchmaking PvP",
+  "main": "server/server.js",
+  "scripts": {
+    "start": "node server/server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

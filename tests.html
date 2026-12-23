@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <title>Texas Hold'em Engine & Evaluator Tests</title>
+  <style>
+    body { font-family: monospace; background: #0d1117; color: #e6edf3; padding: 20px; }
+    .pass { color: #3fb950; }
+    .fail { color: #f85149; font-weight: bold; }
+    #summary { font-size: 18px; margin-bottom: 12px; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <div id="summary">Running tests...</div>
+  <pre id="results"></pre>
+
+  <script src="src/cards.js"></script>
+  <script src="src/evaluator.js"></script>
+  <script src="src/engine.js"></script>
+  <script src="src/ai.js"></script>
+  <script src="src/pvp.js"></script>
+  <script>
+    (function () {
+      const { Cards, Evaluator, Engine, CpuAI } = window.TexasHoldem;
+      const resultsEl = document.getElementById('results');
+      const summaryEl = document.getElementById('summary');
+      let passed = 0;
+      let failed = 0;
+
+      function assert(cond, msg) {
+        const line = document.createElement('div');
+        if (cond) {
+          passed++;
+          line.className = 'pass';
+          line.textContent = 'PASS: ' + msg;
+        } else {
+          failed++;
+          line.className = 'fail';
+          line.textContent = 'FAIL: ' + msg;
+        }
+        resultsEl.appendChild(line);
+      }
+
+      function hand(codes) {
+        return codes.map(Cards.parseCard);
+      }
+
+      // 1. Hand Evaluator: All 10 categories
+      const royal = Evaluator.evaluateBest(hand(['As', 'Ks', 'Qs', 'Js', 'Ts', '2d', '3c']));
+      assert(royal.category === 9, 'Royal Flush detected');
+
+      const sf = Evaluator.evaluateBest(hand(['9h', '8h', '7h', '6h', '5h', 'As', 'Kd']));
+      assert(sf.category === 8 && sf.tuple[1] === 9, 'Straight Flush 9-high detected');
+
+      const wheelSf = Evaluator.evaluateBest(hand(['Ad', '2d', '3d', '4d', '5d', 'Ks', 'Qc']));
+      assert(wheelSf.category === 8 && wheelSf.tuple[1] === 5, 'Wheel Straight Flush 5-high detected');
+
+      const quads = Evaluator.evaluateBest(hand(['Jh', 'Jd', 'Jc', 'Js', 'As', 'Kh', '2c']));
+      assert(quads.category === 7 && quads.tuple[1] === 11 && quads.tuple[2] === 14, 'Four of a Kind with A kicker');
+
+      const fh = Evaluator.evaluateBest(hand(['Kh', 'Kd', 'Kc', '7s', '7d', '2s', '2c']));
+      assert(fh.category === 6 && fh.tuple[1] === 13 && fh.tuple[2] === 7, 'Full House picks highest pair (7s over 2s)');
+
+      const flush = Evaluator.evaluateBest(hand(['Ac', 'Jc', '9c', '6c', '2c', 'Kh', 'Qd']));
+      assert(flush.category === 5, 'Flush detected');
+
+      const wheel = Evaluator.evaluateBest(hand(['As', '2h', '3d', '4c', '5s', 'Kd', 'Qh']));
+      assert(wheel.category === 4 && wheel.tuple[1] === 5, 'Wheel Straight A-2-3-4-5 detected');
+
+      const trips = Evaluator.evaluateBest(hand(['Qs', 'Qh', 'Qd', '9c', '4s', '2d', '3h']));
+      assert(trips.category === 3 && trips.tuple[1] === 12, 'Three of a Kind detected');
+
+      const twoPair = Evaluator.evaluateBest(hand(['Ks', 'Kh', '8d', '8c', 'As', '4d', '4h']));
+      assert(twoPair.category === 2 && twoPair.tuple[1] === 13 && twoPair.tuple[2] === 8 && twoPair.tuple[3] === 14, 'Two Pair picks top 2 pairs + A kicker');
+
+      const onePair = Evaluator.evaluateBest(hand(['As', 'Ah', 'Kd', '9c', '4s', '2d', '3h']));
+      assert(onePair.category === 1, 'One Pair detected');
+
+      const highCard = Evaluator.evaluateBest(hand(['As', 'Jh', '9d', '6c', '4s', '3d', '2h']));
+      assert(highCard.category === 0 && highCard.tuple[1] === 14, 'High Card detected');
+
+      // 2. Ordering & Tie-breakers
+      const pairAK = Evaluator.evaluateBest(hand(['As', 'Ah', 'Kd', '9c', '4s', '2d', '3h']));
+      const pairAQ = Evaluator.evaluateBest(hand(['Ad', 'Ac', 'Qh', '9s', '4d', '2c', '3s']));
+      assert(Evaluator.compareHands(pairAK, pairAQ) > 0, 'Kicker comparison: AA+K beats AA+Q');
+
+      const tieA = Evaluator.evaluateBest(hand(['As', 'Kh', 'Qd', 'Jc', '9s', '2d', '3h']));
+      const tieB = Evaluator.evaluateBest(hand(['Ad', 'Kc', 'Qh', 'Js', '9d', '2c', '3s']));
+      assert(Evaluator.compareHands(tieA, tieB) === 0, 'Exact tie evaluates to 0');
+
+      // 3. Side Pot & Split Pot calculation
+      const eng = new Engine.PokerEngine({ smallBlind: 10, bigBlind: 20, startingStack: 1000 });
+      eng.setupPlayers([
+        { id: 'p1', name: 'P1', isHuman: true, stack: 100 },
+        { id: 'p2', name: 'P2', isHuman: false, stack: 300 },
+        { id: 'p3', name: 'P3', isHuman: false, stack: 500 },
+      ]);
+      // Simulate all-in commitment levels manually
+      eng.players[0].totalCommitted = 100;
+      eng.players[0].folded = false;
+      eng.players[1].totalCommitted = 300;
+      eng.players[1].folded = false;
+      eng.players[2].totalCommitted = 300;
+      eng.players[2].folded = true;
+      const pots = eng.calculatePots();
+      assert(pots.length === 2 && pots[0].amount === 300 && pots[1].amount === 400, 'Side pots calculated accurately with folded dead money');
+      assert(pots[0].eligibleIds.length === 2 && pots[1].eligibleIds.length === 1 && pots[1].eligibleIds[0] === 'p2', 'Side pot eligibility accurate');
+
+      // 4. Heads-up blind & actor order
+      const hu = new Engine.PokerEngine({ smallBlind: 10, bigBlind: 20, startingStack: 1000 });
+      hu.setupPlayers([
+        { id: 'h1', name: 'H1', isHuman: true, stack: 1000 },
+        { id: 'h2', name: 'H2', isHuman: false, stack: 1000 },
+      ]);
+      hu.startHand();
+      assert(hu.sbIndex === hu.dealerIndex, 'Heads-up: Dealer is Small Blind');
+      assert(hu.turnIndex === hu.sbIndex, 'Heads-up: SB/Dealer acts first preflop');
+      hu.applyAction(hu.players[hu.turnIndex].id, 'call');
+      hu.applyAction(hu.players[hu.turnIndex].id, 'check');
+      assert(hu.street === Engine.STREETS.FLOP, 'Heads-up advances to FLOP after SB calls and BB checks');
+      assert(hu.turnIndex === hu.bbIndex, 'Heads-up: BB acts first postflop');
+
+      // 5. Short all-in non-reopening rule
+      const shortEng = new Engine.PokerEngine({ smallBlind: 10, bigBlind: 20, startingStack: 1000 });
+      shortEng.setupPlayers([
+        { id: 'a', name: 'A', isHuman: true, stack: 1000 },
+        { id: 'b', name: 'B', isHuman: false, stack: 1000 },
+        { id: 'c', name: 'C', isHuman: false, stack: 130 },
+      ]);
+      shortEng.startHand();
+      // In 3-handed: dealer=0(A), SB=1(B), BB=2(C). Preflop first actor is 0(A).
+      shortEng.applyAction('a', 'raise', 100); // A raises to 100 (raiseDelta=80, minRaise=80)
+      shortEng.applyAction('b', 'call');       // B calls 100 (hasActed=true)
+      shortEng.applyAction('c', 'allin');      // C goes all-in for 130 (raiseDelta=30 < minRaise=80)
+      const legalA = shortEng.getLegalActions('a');
+      assert(legalA && legalA.canCall && !legalA.canBetOrRaise, 'Short all-in does not reopen raising for already-acted player A');
+      shortEng.applyAction('a', 'call');
+      const legalB = shortEng.getLegalActions('b');
+      assert(legalB && legalB.canCall && !legalB.canBetOrRaise, 'Short all-in does not reopen raising for already-acted player B');
+
+      // 6. Uncalled excess bet refund at showdown
+      const uncalledEng = new Engine.PokerEngine({ smallBlind: 10, bigBlind: 20, startingStack: 1000 });
+      uncalledEng.setupPlayers([
+        { id: 'u1', name: 'U1', isHuman: true, stack: 100 },
+        { id: 'u2', name: 'U2', isHuman: false, stack: 500 },
+        { id: 'u3', name: 'U3', isHuman: false, stack: 500 },
+      ]);
+      uncalledEng.board = hand(['Ah', 'Kd', '7c', '2s', '3d']);
+      uncalledEng.players[0].holeCards = hand(['As', 'Ad']); // Trips Aces (wins)
+      uncalledEng.players[0].totalCommitted = 100;
+      uncalledEng.players[0].stack = 0;
+      uncalledEng.players[1].holeCards = hand(['Qs', 'Jh']); // High card (loses, had uncalled 200)
+      uncalledEng.players[1].totalCommitted = 300;
+      uncalledEng.players[1].stack = 200;
+      uncalledEng.players[2].holeCards = hand(['9s', '8s']);
+      uncalledEng.players[2].folded = true;
+      uncalledEng.players[2].totalCommitted = 0;
+      uncalledEng._resolveShowdown();
+      assert(uncalledEng.lastHandResult.winners.length === 1 && uncalledEng.lastHandResult.winners[0].playerId === 'u1', 'Uncalled bet recipient not counted as showdown winner');
+      assert(uncalledEng.lastHandResult.uncalledReturns.length === 1 && uncalledEng.lastHandResult.uncalledReturns[0].amount === 200, 'Uncalled excess 200 chips returned cleanly');
+      assert(uncalledEng.players[0].stack === 200 && uncalledEng.players[1].stack === 400, 'Showdown stacks accurate after uncalled return');
+
+      // 7. Made straight does not falsely report straight draw
+      const madeStraightAnalysis = Evaluator.analyzePlayerHand(hand(['8s', '9d']), hand(['4h', '5c', '6d', '7s']));
+      assert(madeStraightAnalysis.category === 4 && madeStraightAnalysis.draws.length === 0, 'Made straight does not falsely report straight draw');
+
+      // 8. Full 50-hand randomized CPU simulation (chip conservation check!)
+      const sim = new Engine.PokerEngine({ smallBlind: 10, bigBlind: 20, startingStack: 2000 });
+      sim.setupPlayers([
+        { id: 's0', name: 'S0', isHuman: false, personality: 'tag', stack: 2000 },
+        { id: 's1', name: 'S1', isHuman: false, personality: 'lag', stack: 2000 },
+        { id: 's2', name: 'S2', isHuman: false, personality: 'calling', stack: 2000 },
+        { id: 's3', name: 'S3', isHuman: false, personality: 'nit', stack: 2000 },
+        { id: 's4', name: 'S4', isHuman: false, personality: 'tag', stack: 2000 },
+      ]);
+      const initialTotalChips = 10000;
+      let simErrors = 0;
+      for (let h = 0; h < 50; h++) {
+        const started = sim.startHand();
+        if (!started) break;
+        let guard = 0;
+        while (sim.street !== Engine.STREETS.HAND_OVER && sim.street !== Engine.STREETS.IDLE && guard < 200) {
+          guard++;
+          if (sim.turnIndex === -1) {
+            sim.stepAllInRunout();
+          } else {
+            const p = sim.players[sim.turnIndex];
+            const legal = sim.getLegalActions(p.id);
+            const act = CpuAI.chooseAction(sim.getPublicState(p.id), p, legal);
+            sim.applyAction(p.id, act.type, act.amount);
+          }
+        }
+        if (guard >= 200) simErrors++;
+      }
+      const finalChips = sim.players.reduce((acc, p) => acc + p.stack, 0);
+      assert(simErrors === 0, '50-hand full CPU simulation completed without infinite loop or errors');
+      assert(finalChips === initialTotalChips, 'Chip conservation verified across 50 hands (' + finalChips + ' === ' + initialTotalChips + ')');
+
+      // 9. Hand Over reveals ALL players' hole cards (even folded / fold-win)
+      const revEng = new Engine.PokerEngine({ smallBlind: 10, bigBlind: 20, startingStack: 1000 });
+      revEng.setupPlayers([
+        { id: 'r1', name: 'R1', isHuman: true, stack: 1000 },
+        { id: 'r2', name: 'R2', isHuman: true, stack: 1000 },
+      ]);
+      revEng.startHand();
+      const firstId = revEng.players[revEng.turnIndex].id;
+      const otherId = firstId === 'r1' ? 'r2' : 'r1';
+      revEng.applyAction(firstId, 'fold');
+      const pubAfterFold = revEng.getPublicState(otherId);
+      const allCardsVisible = pubAfterFold.players.every(p => p.holeCards.length === 2 && p.holeCards[0] !== null && p.holeCards[1] !== null);
+      assert(revEng.street === Engine.STREETS.HAND_OVER && allCardsVisible, 'All players hole cards revealed at HAND_OVER even on fold win');
+
+      // 10. Royal Straight Flush label check
+      assert(Evaluator.HAND_CATEGORIES[9].nameJa === 'ロイヤルストレートフラッシュ', 'Royal Straight Flush label present in HAND_CATEGORIES');
+
+      // 11. PvpGameController initializes cleanly
+      const pvp = new window.TexasHoldem.PvpGameController({ humanName: 'TestUser' });
+      const pvpSnap = pvp.getSnapshot();
+      assert(pvpSnap.mode === 'pvp' && Boolean(pvpSnap.viewerId) && pvpSnap.publicState.players.length === 1, 'PvpGameController snapshot initialized cleanly');
+
+      summaryEl.textContent = 'Tests: ' + passed + ' passed, ' + failed + ' failed';
+      summaryEl.className = failed === 0 ? 'pass' : 'fail';
+      window.__TEST_SUMMARY__ = { passed: passed, failed: failed };
+    })();
+  </script>
+</body>
+</html>

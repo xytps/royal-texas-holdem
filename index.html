@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Royal Texas Hold'em — テキサスホールデムポーカー</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Bar -->
+    <header class="top-bar">
+      <div class="brand-group">
+        <span class="brand-suit">♠</span>
+        <div>
+          <h1 class="brand-title">ROYAL HOLD'EM</h1>
+          <div class="brand-sub" id="tableMetaText">Hand #0 ・ Blinds 10 / 20 ・ 待機中</div>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <button type="button" class="btn btn-secondary" id="btnPvpMode" title="部屋番号不要の自動マッチング対人戦">
+          ⚔️ 対人戦
+        </button>
+        <button type="button" class="btn btn-ghost" id="btnGuide" title="役一覧・初心者ガイド">
+          📖 役・ガイド
+        </button>
+        <button type="button" class="btn btn-ghost" id="btnHistory" title="ハンド履歴と戦績">
+          📜 履歴・戦績
+        </button>
+        <button type="button" class="btn btn-ghost" id="btnSound" title="サウンド切替">
+          🔊 音ON
+        </button>
+        <button type="button" class="btn btn-ghost" id="btnSettings" title="テーブル設定">
+          ⚙️ 設定
+        </button>
+      </div>
+    </header>
+
+    <!-- PvP Auto-Matchmaking Status Bar -->
+    <div class="pvp-status-bar hidden" id="pvpStatusBar">
+      <span class="pvp-pulse"></span>
+      <span id="pvpStatusText">空いている対戦部屋を自動検索中...</span>
+      <button type="button" class="btn btn-chip" id="btnRetryMatch">🔄 再検索</button>
+    </div>
+
+    <!-- Main Stage -->
+    <main class="stage">
+      <div class="table-area">
+        <div class="poker-table" id="pokerTable">
+          <div class="table-rail">
+            <div class="table-felt">
+              <div class="felt-inner-line"></div>
+
+              <!-- Pot & Street Center -->
+              <div class="table-center">
+                <div class="street-pill" id="streetBadge">待機中</div>
+                <div class="pot-display" id="potDisplay">
+                  <span class="pot-chip-icon">🪙</span>
+                  <span class="pot-label">POT</span>
+                  <span class="pot-value" id="potValue">0</span>
+                </div>
+                <div class="side-pots" id="sidePots"></div>
+
+                <!-- Community Cards -->
+                <div class="board-cards" id="boardCards"></div>
+
+                <!-- Showdown Banner -->
+                <div class="result-banner hidden" id="resultBanner"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Seats Layer -->
+          <div class="seats-layer" id="seatsLayer"></div>
+        </div>
+      </div>
+
+      <!-- Side Drawer: History & Stats -->
+      <aside class="side-drawer collapsed" id="historyDrawer">
+        <div class="drawer-header">
+          <h2>📜 履歴 &amp; 戦績</h2>
+          <button type="button" class="btn-icon" id="btnCloseHistory" aria-label="閉じる">✕</button>
+        </div>
+        <div class="stats-grid" id="statsGrid">
+          <div class="stat-box">
+            <span class="stat-label">ハンド数</span>
+            <span class="stat-val" id="statHands">0</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">勝利数</span>
+            <span class="stat-val" id="statWins">0</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">参加率 (VPIP)</span>
+            <span class="stat-val" id="statVpip">0%</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">最大ポット</span>
+            <span class="stat-val" id="statMaxPot">0</span>
+          </div>
+        </div>
+        <div class="history-list" id="historyList"></div>
+      </aside>
+    </main>
+
+    <!-- Bottom Action & Hand Strength Dock -->
+    <footer class="bottom-dock">
+      <!-- Real-time Hand Strength Guide -->
+      <section class="hand-meter-card" id="handMeterCard">
+        <div class="meter-header">
+          <span class="meter-tag">現在のハンド</span>
+          <span class="meter-percent" id="handPercentLabel">--%</span>
+        </div>
+        <div class="meter-title" id="handTitleLabel">ゲーム開始待機中</div>
+        <div class="meter-sub" id="handSubLabel">「ゲーム開始」を押すとカードが配られます</div>
+        <div class="meter-bar-bg">
+          <div class="meter-bar-fill" id="handMeterFill" style="width: 0%;"></div>
+        </div>
+      </section>
+
+      <!-- Action Controls -->
+      <section class="controls-card" id="controlsCard">
+        <div class="controls-idle" id="controlsIdle">
+          <button type="button" class="btn btn-primary btn-lg" id="btnStartHand">
+            🃏 ゲーム開始 (Space)
+          </button>
+          <button type="button" class="btn btn-secondary hidden" id="btnRebuy">
+            💰 チップを補充して続行
+          </button>
+          <button type="button" class="btn btn-secondary hidden" id="btnResetTable">
+            🔄 新しいテーブルで始める
+          </button>
+        </div>
+
+        <div class="controls-turn hidden" id="controlsTurn">
+          <div class="raise-row" id="raiseRow">
+            <div class="preset-btns">
+              <button type="button" class="btn btn-chip" data-preset="min">Min</button>
+              <button type="button" class="btn btn-chip" data-preset="half">1/2 Pot</button>
+              <button type="button" class="btn btn-chip" data-preset="pot">Pot</button>
+              <button type="button" class="btn btn-chip" data-preset="allin">All-In</button>
+            </div>
+            <div class="slider-wrap">
+              <input type="range" id="betSlider" min="20" max="2000" step="5" value="20" />
+              <span class="bet-amount-pill" id="betAmountDisplay">20</span>
+            </div>
+          </div>
+
+          <div class="main-action-btns">
+            <button type="button" class="btn btn-fold" id="btnFold">フォールド (F)</button>
+            <button type="button" class="btn btn-call" id="btnCheckCall">チェック (C)</button>
+            <button type="button" class="btn btn-raise" id="btnBetRaise">ベット 20 (R)</button>
+          </div>
+        </div>
+
+        <div class="controls-waiting hidden" id="controlsWaiting">
+          <span class="waiting-dot"></span>
+          <span id="waitingText">CPUが思考中...</span>
+        </div>
+      </section>
+    </footer>
+  </div>
+
+  <!-- Beginner Guide & Hand Rankings Modal -->
+  <div class="modal-backdrop hidden" id="guideModal">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <h2>📖 テキサスホールデム 初心者ガイド &amp; 役一覧</h2>
+        <button type="button" class="btn-icon" data-close-modal="guideModal">✕</button>
+      </div>
+      <div class="modal-body guide-body">
+        <div class="guide-section">
+          <h3>強い役ランキング（上から強い順）</h3>
+          <div class="hand-rank-list" id="handRankList"></div>
+        </div>
+        <div class="guide-section">
+          <h3>基本ルール &amp; 用語</h3>
+          <ul class="tips-list">
+            <li><strong>手札2枚 ＋ 場のカード（コミュニティカード）5枚</strong>＝計7枚から最強の5枚を作って勝負します。</li>
+            <li><strong>プリフロップ → フロップ(3枚) → ターン(1枚) → リバー(1枚)</strong>の4回のベッティングラウンドがあります。</li>
+            <li><strong>D（ディーラーボタン）：</strong>最も有利なポジション（最後にアクションできる）で毎ハンド時計回りに移動します。</li>
+            <li><strong>SB / BB（ブラインド）：</strong>毎ハンド自動で支払う強制ベット。人数が2人の時はDがSBになります。</li>
+            <li><strong>オールイン &amp; サイドポット：</strong>チップが足りなくても持っている分だけ賭けられ、その額に応じたポットで勝負できます。</li>
+          </ul>
+          <div class="shortcut-box">
+            <strong>キーボードショートカット：</strong>
+            <code>F</code> フォールド ／ <code>C</code> チェック・コール ／ <code>R</code> ベット・レイズ ／ <code>Space</code> 次のハンド
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div class="modal-backdrop hidden" id="settingsModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>⚙️ テーブル設定</h2>
+        <button type="button" class="btn-icon" data-close-modal="settingsModal">✕</button>
+      </div>
+      <div class="modal-body settings-body">
+        <div class="form-row">
+          <label for="optPlayerName">プレイヤー名</label>
+          <input type="text" id="optPlayerName" maxlength="14" value="あなた" />
+        </div>
+        <div class="form-row">
+          <label for="optPlayerCount">テーブル人数（自分＋CPU）</label>
+          <select id="optPlayerCount">
+            <option value="2">2人（ヘッズアップ）</option>
+            <option value="3">3人</option>
+            <option value="4">4人</option>
+            <option value="5" selected>5人</option>
+            <option value="6">6人（フルリング）</option>
+          </select>
+        </div>
+        <div class="form-row two-col">
+          <div>
+            <label for="optStartingStack">初期チップ</label>
+            <select id="optStartingStack">
+              <option value="1000">1,000</option>
+              <option value="2000" selected>2,000</option>
+              <option value="5000">5,000</option>
+              <option value="10000">10,000</option>
+            </select>
+          </div>
+          <div>
+            <label for="optBlinds">ブラインド (SB / BB)</label>
+            <select id="optBlinds">
+              <option value="5-10">5 / 10</option>
+              <option value="10-20" selected>10 / 20</option>
+              <option value="25-50">25 / 50</option>
+              <option value="50-100">50 / 100</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row two-col">
+          <div>
+            <label for="optCpuSpeed">CPUの思考スピード</label>
+            <select id="optCpuSpeed">
+              <option value="fast">速い</option>
+              <option value="normal" selected>普通</option>
+              <option value="slow">ゆっくり</option>
+            </select>
+          </div>
+          <div>
+            <label for="optDeckColor">カード配色</label>
+            <select id="optDeckColor">
+              <option value="two" selected>クラシック（2色）</option>
+              <option value="four">プロ仕様（4色スート）</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <label>CPUの思考タイプ設定</label>
+          <div class="cpu-personality-grid" id="cpuPersonalityGrid"></div>
+        </div>
+
+        <div class="form-row">
+          <label for="optWsUrl">対人戦サーバーURL（空欄で自動検出・未起動時はブラウザ内自動マッチング）</label>
+          <input type="text" id="optWsUrl" placeholder="例: ws://192.168.1.10:3000" value="" />
+        </div>
+
+        <div class="online-note">
+          ⚔️ <strong>自動マッチング対人戦：</strong> 部屋番号の入力は不要です。空いている部屋を自動で検索して入室します。別スマホ・別PC同士で対戦する場合は同梱の <code>server/server.js</code> を起動してアクセスしてください。
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" id="btnApplyLiveSettings">スピード・AIタイプのみ即時反映</button>
+          <button type="button" class="btn btn-primary" id="btnApplyRestart">設定を適用してテーブルを再スタート</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scripts (works both via file:// and HTTP server) -->
+  <script src="src/cards.js"></script>
+  <script src="src/evaluator.js"></script>
+  <script src="src/engine.js"></script>
+  <script src="src/ai.js"></script>
+  <script src="src/audio.js"></script>
+  <script src="src/transport.js"></script>
+  <script src="src/pvp.js"></script>
+  <script src="src/ui.js"></script>
+  <script src="src/main.js"></script>
+</body>
+</html>
